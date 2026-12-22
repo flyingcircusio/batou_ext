@@ -691,8 +691,24 @@ class NixContent(ManagedContentBase):
     format_nix_code = False
     check_nix_syntax = True
 
+    # Optional Jinja templating. Opt-in (via `NixFile(is_template=True)`)
+    # to stay backwards compatible: `{{` is valid inside Nix strings, so
+    # blindly templating static Nix files would corrupt them. Nix's `${}`
+    # interpolation does not conflict with Jinja.
+    is_template = False
+    template_context = None
+    template_args = None
+
     def render(self):
-        pass
+        if not self.is_template:
+            return
+        if self.template_args is None:
+            self.template_args = dict()
+        if not self.template_context:
+            self.template_context = self.parent
+        self.content = self.expand(
+            self.content, self.template_context, args=self.template_args
+        )
 
     def verify(self, predicting=False):
         update_needed = False
@@ -739,6 +755,9 @@ class NixContent(ManagedContentBase):
 
 class NixFile(File):
     format_nix_code = False
+    # File defaults to is_template=True; NixFile stays conservative
+    # (backwards compatible) and opts in per usage site.
+    is_template = False
 
     def configure(self):
         self._unmapped_path = self.path
@@ -778,6 +797,10 @@ class NixFile(File):
                     )
                 )
         if self.content or self.source:
+            if self.template_args is None:
+                self.template_args = dict()
+            if not self.template_context:
+                self.template_context = self.parent
             content = NixContent(
                 self.path,
                 source=self.source,
@@ -785,6 +808,9 @@ class NixFile(File):
                 content=self.content,
                 sensitive_data=self.sensitive_data,
                 format_nix_code=self.format_nix_code,
+                is_template=self.is_template,
+                template_context=self.template_context,
+                template_args=self.template_args,
             )
             self += content
             self.content = content.content

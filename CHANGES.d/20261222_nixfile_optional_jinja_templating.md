@@ -1,0 +1,1 @@
+- NixFile: add optional Jinja templating (opt-in via `is_template=True`). With the flag, source files and `content` are rendered in the context of the enclosing component (like `File` does) and afterwards run through the Nix syntax check. The default remains unrendered for backwards compatibility: `{{` stays literal, which matters because it is valid inside Nix strings.
