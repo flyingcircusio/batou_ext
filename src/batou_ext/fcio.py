@@ -191,6 +191,18 @@ def format_cfg_value(value: Any) -> str:
         return str(value)
 
 
+def format_diff_value(value: Any) -> str:
+    """Format a value for diff output.
+
+    Lists are sorted for display so that real additions and removals
+    are easy to spot. The order of list values is irrelevant (see
+    values_equal), so this does not hide any actual change.
+    """
+    if isinstance(value, list):
+        return str(sorted(str(item) for item in value))
+    return str(value)
+
+
 def parse_cfg_value(item: Union[configupdater.Option, None]) -> Any:
     if item is None:
         return None
@@ -391,7 +403,11 @@ class Provision(batou.component.Component):
                     for key, (old, new) in sorted(changes.items()):
                         if old or new:
                             print(
-                                "    {key:20}: {old} → {new}".format(**locals())
+                                "    {key:20}: {old} → {new}".format(
+                                    key=key,
+                                    old=format_diff_value(old),
+                                    new=format_diff_value(new),
+                                )
                             )
                         else:
                             print("    {key}".format(**locals()))
@@ -430,9 +446,12 @@ class Provision(batou.component.Component):
                     # Roles need special treatment, generic is always included
                     try:
                         old_value.remove("role::generic")
-                    except ValueError:
+                    except (ValueError, AttributeError):
                         pass
-                if old_value != new_value:
+                # Compare via values_equal so the order of list values
+                # (classes, aliases) does not matter: the API may return
+                # them in a different order than the environment lists them.
+                if not values_equal(old_value, new_value):
                     changes[key] = (old_value, new_value)
         for vm_name, new_vm in list(new.items()):
             if vm_name in result:
