@@ -403,6 +403,104 @@ class TestCompareVMData:
         assert len(result) == 0
 
 
+class TestGetDiff:
+    """Tests for Provision.get_diff."""
+
+    @pytest.fixture
+    def provision(self):
+        return fcio.Provision(env_name="testenv", dry_run=True)
+
+    def test_no_changes(self, provision):
+        """Test that identical VMs produce no changes."""
+        old = [
+            {
+                "name": "vm01",
+                "cores": 4,
+                "classes": ["role::generic", "role::web"],
+            }
+        ]
+        new = [{"name": "vm01", "cores": 4, "classes": ["role::web"]}]
+        diff = provision.get_diff(old, new)
+        assert diff["vm01"] == {}
+
+    def test_classes_order_is_irrelevant(self, provision):
+        """Test that a different order of classes is not a change.
+
+        The API may return classes in a different order than the
+        environment lists them.
+        """
+        old = [
+            {
+                "name": "vm01",
+                "cores": 4,
+                "classes": [
+                    "role::nfs_rg_client",
+                    "role::nfs_rg_share",
+                    "role::percona84",
+                    "role::redis",
+                ],
+            }
+        ]
+        new = [
+            {
+                "name": "vm01",
+                "cores": 4,
+                "classes": [
+                    "role::nfs_rg_share",
+                    "role::nfs_rg_client",
+                    "role::percona84",
+                    "role::redis",
+                ],
+            }
+        ]
+        diff = provision.get_diff(old, new)
+        assert diff["vm01"] == {}
+
+    def test_classes_change_detected(self, provision):
+        """Test that added/removed roles are still reported."""
+        old = [
+            {
+                "name": "vm01",
+                "cores": 4,
+                "classes": ["role::generic", "role::web", "role::db"],
+            }
+        ]
+        new = [{"name": "vm01", "cores": 4, "classes": ["role::web"]}]
+        diff = provision.get_diff(old, new)
+        # role::generic is dropped from the live classes before comparing
+        assert diff["vm01"]["classes"] == (
+            ["role::web", "role::db"],
+            ["role::web"],
+        )
+
+    def test_aliases_order_is_irrelevant(self, provision):
+        """Test that a different order of aliases is not a change."""
+        old = [{"name": "vm01", "aliases_srv": ["srv02", "srv01"]}]
+        new = [{"name": "vm01", "aliases_srv": ["srv01", "srv02"]}]
+        diff = provision.get_diff(old, new)
+        assert diff["vm01"] == {}
+
+    def test_scalar_change_detected(self, provision):
+        """Test that changed scalar values are still reported."""
+        old = [{"name": "vm01", "cores": 4}]
+        new = [{"name": "vm01", "cores": 8}]
+        diff = provision.get_diff(old, new)
+        assert diff["vm01"]["cores"] == (4, 8)
+
+
+class TestFormatDiffValue:
+    """Tests for format_diff_value function."""
+
+    def test_sorts_lists_for_display(self):
+        assert fcio.format_diff_value(["role::web", "role::db"]) == str(
+            ["role::db", "role::web"]
+        )
+
+    def test_scalar_values(self):
+        assert fcio.format_diff_value(4) == "4"
+        assert fcio.format_diff_value(None) == "None"
+
+
 class TestProvisionUpdateFromLive:
     """Tests for Provision.update_from_live method."""
 
